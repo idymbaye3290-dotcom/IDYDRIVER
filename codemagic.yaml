@@ -1,0 +1,48 @@
+# Codemagic CI/CD — Taxi Driver (espace chauffeur)
+
+definitions:
+  scripts:
+    - &prepare_project
+      name: Préparer le projet (dossiers android/ios, permission internet, paquets)
+      script: |
+        if [ ! -d "android" ] || [ ! -d "ios" ]; then
+          flutter create . --project-name taxi_driver --org com.taxipremium --platforms=android,ios
+        fi
+        rm -rf test
+        python3 tool/add_internet_permission.py
+        flutter pub get
+
+workflows:
+  android-release:
+    name: Android (APK + AAB)
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    environment:
+      flutter: stable
+      java: 17
+    scripts:
+      - *prepare_project
+      - name: Analyse statique
+        script: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - name: Compiler l'APK
+        script: flutter build apk --release
+      - name: Compiler l'AAB
+        script: flutter build appbundle --release
+    artifacts:
+      - build/app/outputs/flutter-apk/*.apk
+      - build/app/outputs/bundle/release/*.aab
+
+  ios-release:
+    name: iOS (sans signature)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - *prepare_project
+      - name: Compiler iOS (Flutter génère le Podfile et installe les pods)
+        script: flutter build ios --release --no-codesign
+    artifacts:
+      - build/ios/iphoneos/*.app
